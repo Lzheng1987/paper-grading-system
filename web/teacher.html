@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教师端 · 试卷手写批阅系统</title>
+<link rel="stylesheet" href="/static/common.css">
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><i class="ic" data-ico="logo"></i> 试卷手写批阅系统 <small>教师端</small></div>
+    <div class="spacer"></div>
+    <div class="avatar" id="who"></div>
+    <button class="btn sm" onclick="openPwdModal()"><i class="ic" data-ico="lock"></i> 修改密码</button>
+    <button class="btn sm" onclick="logout()"><i class="ic" data-ico="logout"></i> 退出</button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-view="papers"><i class="ic" data-ico="paper"></i> 试卷管理</button>
+    <button class="tab" data-view="tasks"><i class="ic" data-ico="list"></i> 任务管理</button>
+    <button class="tab" data-view="students"><i class="ic" data-ico="user"></i> 学生管理</button>
+    <button class="tab" data-view="teachers"><i class="ic" data-ico="grade"></i> 教师管理</button>
+  </div>
+
+  <div class="pagebody">
+    <!-- 试卷管理 -->
+    <div class="view" id="view-papers">
+      <div class="row between" style="margin-bottom:16px">
+        <div class="row" style="align-items:center;gap:8px">
+          <div class="row" id="subjectChips"></div>
+          <button class="btn sm" onclick="openSubjectModal()"><i class="ic" data-ico="list"></i> 科目管理</button>
+        </div>
+        <button class="btn primary" onclick="openPaperModal()"><i class="ic" data-ico="upload"></i> 上传试卷</button>
+      </div>
+      <div class="grid cols-3" id="papersGrid"></div>
+    </div>
+
+    <!-- 任务管理 -->
+    <div class="view" id="view-tasks" style="display:none">
+      <div class="row between" style="margin-bottom:16px">
+        <h3 style="font-size:18px">任务管理 <span style="font-size:13px;color:var(--muted)">（考试 / 作业）</span></h3>
+        <button class="btn primary" onclick="openTaskModal()"><i class="ic" data-ico="plus"></i> 新建任务</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>任务</th><th>类型</th><th>试卷</th><th>范围</th><th>已交/已批阅</th><th>创建时间</th><th style="width:200px">操作</th></tr></thead>
+          <tbody id="tasksTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 学生管理 -->
+    <div class="view" id="view-students" style="display:none">
+      <div class="row between" style="margin-bottom:16px">
+        <h3 style="font-size:18px">学生管理</h3>
+        <div class="row" style="gap:8px">
+          <button class="btn" onclick="exportCSV('student')"><i class="ic" data-ico="download"></i> 导出</button>
+          <button class="btn" onclick="openImportModal('student')"><i class="ic" data-ico="upload"></i> 导入</button>
+          <button class="btn primary" onclick="openStudentModal()"><i class="ic" data-ico="plus"></i> 新建学生</button>
+        </div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>账号</th><th>姓名</th><th>所在班级</th><th style="width:170px">操作</th></tr></thead>
+          <tbody id="studentsTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 教师管理 -->
+    <div class="view" id="view-teachers" style="display:none">
+      <div class="row between" style="margin-bottom:16px">
+        <h3 style="font-size:18px">教师管理</h3>
+        <div class="row" style="gap:8px">
+          <button class="btn" onclick="exportCSV('teacher')"><i class="ic" data-ico="download"></i> 导出</button>
+          <button class="btn" onclick="openImportModal('teacher')"><i class="ic" data-ico="upload"></i> 导入</button>
+          <button class="btn primary" onclick="openTeacherModal()"><i class="ic" data-ico="plus"></i> 新建教师</button>
+        </div>
+      </div>
+      <div class="card">
+        <table>
+          <thead><tr><th>账号</th><th>姓名</th><th style="width:170px">操作</th></tr></thead>
+          <tbody id="teachersTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 科目管理弹窗 -->
+  <div class="modal-mask" id="subjectModal">
+    <div class="modal" style="width:480px">
+      <h3>科目管理</h3>
+      <div class="row" style="gap:6px;margin-bottom:12px">
+        <input type="text" id="subjNewName" placeholder="新科目名称" style="flex:1">
+        <button class="btn primary sm" onclick="doAddSubject()"><i class="ic" data-ico="plus"></i> 添加</button>
+      </div>
+      <div class="card" style="box-shadow:none;max-height:300px;overflow:auto">
+        <table>
+          <thead><tr><th>科目名称</th><th style="width:120px">操作</th></tr></thead>
+          <tbody id="subjTable"></tbody>
+        </table>
+      </div>
+      <div class="btns"><button class="btn" onclick="closeMask('subjectModal')">关闭</button></div>
+    </div>
+  </div>
+
+  <!-- 上传试卷弹窗 -->
+  <div class="modal-mask" id="paperModal">
+    <div class="modal">
+      <h3>上传试卷</h3>
+      <div class="field"><span class="label">科目</span><select id="pmSubject"></select></div>
+      <div class="field" style="margin-top:12px"><span class="label">试卷标题</span><input type="text" id="pmTitle" placeholder="例如：七年级数学期中测试卷"></div>
+      <div class="field"><span class="label">试卷图片（可多张，按顺序分页）</span><input type="file" id="pmImage" accept="image/*" multiple></div>
+      <div id="pmPreview" class="row"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('paperModal')">取消</button><button class="btn primary" onclick="doUploadPaper()">上传</button></div>
+    </div>
+  </div>
+
+  <!-- 学生弹窗 -->
+  <div class="modal-mask" id="studentModal">
+    <div class="modal">
+      <h3 id="studentModalTitle">新建学生</h3>
+      <div class="field"><span class="label">账号</span><input type="text" id="smUsername"></div>
+      <div class="field"><span class="label">姓名</span><input type="text" id="smName"></div>
+      <div class="field"><span class="label">所在班级</span>
+        <input type="text" id="smClassName" list="classList" placeholder="输入或选择班级（可留空）">
+        <datalist id="classList"></datalist>
+      </div>
+      <div class="field"><span class="label">密码</span><input type="text" id="smPassword" placeholder="留空默认 123456"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('studentModal')">取消</button><button class="btn primary" onclick="doSaveStudent()">保存</button></div>
+    </div>
+  </div>
+
+  <!-- 新建任务弹窗 -->
+  <div class="modal-mask" id="taskModal">
+    <div class="modal" style="width:560px">
+      <h3>新建任务</h3>
+      <div class="field"><span class="label">任务标题</span><input type="text" id="tmTitle" placeholder="例如：第三章单元测验作业"></div>
+      <div class="row">
+        <div class="field" style="flex:1"><span class="label">类型</span>
+          <select id="tmKind"><option value="考试">考试</option><option value="作业">作业</option></select>
+        </div>
+        <div class="field" style="flex:1"><span class="label">截止时间</span><input type="datetime-local" id="tmDeadline" style="border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px;width:100%;box-sizing:border-box"></div>
+      </div>
+      <div class="field"><span class="label">快速选择</span>
+        <div class="row" style="gap:6px;flex-wrap:wrap" id="tmDeadlinePresets"></div>
+      </div>
+      <div class="field"><span class="label">选择试卷（按科目）</span><select id="tmPaper"></select></div>
+      <div class="field"><span class="label">发布范围</span>
+        <div class="row" id="tmScopeType" style="gap:12px">
+          <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="scope" value="all" checked> 全部学生</label>
+          <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="scope" value="class"> 按班级</label>
+          <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="scope" value="student"> 按学生</label>
+        </div>
+      </div>
+      <div class="field" id="tmScopeBox"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('taskModal')">取消</button><button class="btn primary" onclick="doCreateTask()">发起任务</button></div>
+    </div>
+  </div>
+
+  <!-- 教师弹窗 -->
+  <div class="modal-mask" id="teacherModal">
+    <div class="modal">
+      <h3 id="teacherModalTitle">新建教师</h3>
+      <div class="field"><span class="label">账号</span><input type="text" id="tcmUsername"></div>
+      <div class="field"><span class="label">姓名</span><input type="text" id="tcmName"></div>
+      <div class="field"><span class="label">密码</span><input type="text" id="tcmPassword" placeholder="新建必填，编辑留空则不修改"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('teacherModal')">取消</button><button class="btn primary" onclick="doSaveTeacher()">保存</button></div>
+    </div>
+  </div>
+
+  <!-- 修改密码弹窗 -->
+  <div class="modal-mask" id="pwdModal">
+    <div class="modal" style="width:400px">
+      <h3>修改密码</h3>
+      <div class="field"><span class="label">原密码</span><input type="password" id="pwdOld"></div>
+      <div class="field"><span class="label">新密码（至少6位）</span><input type="password" id="pwdNew"></div>
+      <div class="field"><span class="label">确认新密码</span><input type="password" id="pwdConfirm"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('pwdModal')">取消</button><button class="btn primary" onclick="doChangePassword()">确认修改</button></div>
+    </div>
+  </div>
+
+  <!-- 导入弹窗 -->
+  <div class="modal-mask" id="importModal">
+    <div class="modal" style="width:560px">
+      <h3 id="importModalTitle">批量导入</h3>
+      <div class="field"><span class="label">CSV 文件导入</span>
+        <div class="row" style="gap:8px">
+          <input type="file" id="importFile" accept=".csv,.txt" style="flex:1;border:1.5px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px">
+          <button class="btn sm" onclick="downloadTemplate()"><i class="ic" data-ico="download"></i> 下载模板</button>
+        </div>
+      </div>
+      <div class="field"><span class="label">或手动输入（每行一条）</span>
+        <textarea id="importText" rows="8" style="width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:8px;padding:8px;font-family:inherit;font-size:14px" placeholder=""></textarea>
+      </div>
+      <div id="importFormatHint" style="color:var(--muted);font-size:13px;margin-bottom:12px"></div>
+      <div class="btns"><button class="btn" onclick="closeMask('importModal')">取消</button><button class="btn primary" onclick="doImport()">确认导入</button></div>
+    </div>
+  </div>
+
+  <!-- 批阅视图（全屏覆盖） -->
+  <div id="gradeView" style="display:none;position:fixed;inset:0;background:#fff;z-index:300;flex-direction:column">
+    <div class="toolbar" style="flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="btn sm" onclick="closeGrade()"><i class="ic" data-ico="back"></i> 返回任务</button>
+      <b id="gvTitle" style="font-size:15px"></b>
+      <span class="badge amber" id="gvStatus"></span>
+      <div class="spacer"></div>
+      <span class="label" style="margin:0">分数</span>
+      <input type="text" id="gvScore" style="width:90px" placeholder="如 95">
+      <span class="label" style="margin:0">评语</span>
+      <input type="text" id="gvNote" style="width:220px" placeholder="评语（可选）">
+      <button class="btn sm" onclick="doDraftGrade()"><i class="ic" data-ico="save"></i> 暂存</button>
+      <button class="btn primary sm" onclick="doSaveGrade()"><i class="ic" data-ico="save"></i> 保存批阅</button>
+      <button class="btn sm danger" onclick="closeGrade()"><i class="ic" data-ico="logout"></i> 关闭</button>
+    </div>
+    <div style="display:flex;background:var(--card);border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px;padding:8px 14px;align-items:center">
+      <button class="btn sm" data-ico-type="prev" onclick="gradePage(-1)">‹</button>
+      <span class="page-indicator" id="gvPage"></span>
+      <button class="btn sm" data-ico-type="next" onclick="gradePage(1)">›</button>
+      <span style="width:1px;height:22px;background:var(--line)"></span>
+      <button class="toolbtn active" id="gToolPen" onclick="gTool('pen')"><i class="ic" data-ico="pen"></i> 红笔批注</button>
+      <button class="toolbtn" id="gToolEraser" onclick="gTool('eraser')"><i class="ic" data-ico="eraser"></i> 橡皮</button>
+      <button class="toolbtn" id="gToolHand" onclick="gTool('hand')"><i class="ic" data-ico="hand"></i> 拖动</button>
+      <span class="label" style="margin:0">线宽</span>
+      <input type="range" id="gvWidth" min="1" max="12" value="4" style="width:120px">
+      <div class="spacer"></div>
+      <button class="toolbtn" onclick="gradeBoard.fitNow()"><i class="ic" data-ico="fit"></i> 适应</button>
+      <button class="toolbtn" onclick="gradeBoard.zoomIn()"><i class="ic" data-ico="zoomIn"></i></button>
+      <button class="toolbtn" onclick="gradeBoard.zoomOut()"><i class="ic" data-ico="zoomOut"></i></button>
+    </div>
+    <div class="board-wrap" style="flex:1;height:auto;min-height:0">
+      <canvas id="gradeCanvas" class="board-canvas"></canvas>
+    </div>
+  </div>
+
+<script src="/static/app.js"></script>
+<script src="/static/board.js"></script>
+<script>
+  const Role = 'teacher';
+  let me = null, subjects = [], papers = [], classes_ = [], students_ = [], tasks_ = [], teachers_ = [];
+  let curSubject = 0;
+  let editingClassId = null, editingStudentId = null, editingTeacherId = null;
+  let gradeBoard = null, gradeSub = null, gradeTaskId = null;
+  let allSubsOfTask = [];
+  let memberModalClass = '';
+  let gPages = [], gCur = 0, gBlobs = [];
+
+  init();
+  async function init() {
+    hydrateIcons();
+    me = await requireLogin(Role);
+    if (!me) return;
+    document.getElementById('who').textContent = (me.user && me.user.name || '');
+    await loadBaseData();
+    bindTabs();
+    (window.onresize = () => { if (gradeBoard) gradeBoard.resize(); })();
+  }
+
+  async function loadBaseData() {
+    const p = await Promise.all([
+      api('/subjects'), api('/classes'), api('/students'), api('/papers'), api('/tasks'), api('/teachers')
+    ]);
+    subjects = p[0]; classes_ = p[1]; students_ = p[2]; papers = p[3]; tasks_ = p[4]; teachers_ = p[5];
+    renderSubjects(); renderPapers(); renderStudents(); renderTasks(); renderTeachers();
+  }
+
+  // ---------- TABS ----------
+  function bindTabs() {
+    document.querySelectorAll('#tabs .tab').forEach(t => t.addEventListener('click', () => {
+      document.querySelectorAll('#tabs .tab').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.querySelectorAll('.view').forEach(v => v.style.display = 'none');
+      document.getElementById('view-' + t.dataset.view).style.display = '';
+      if (t.dataset.view === 'tasks') renderTasks();
+      if (t.dataset.view === 'students') renderStudents();
+      if (t.dataset.view === 'teachers') renderTeachers();
+    }));
+  }
+
+  // ---------- 试卷管理 ----------
+  function renderSubjects() {
+    const box = document.getElementById('subjectChips');
+    box.innerHTML = '';
+    box.appendChild(chip('全部', 0, curSubject === 0));
+    subjects.forEach(s => box.appendChild(chip(esc(s.name), s.id, curSubject === s.id)));
+  }
+  function chip(name, id, act) {
+    const b = el('button', { class: 'btn sm' + (act ? ' primary' : ''), onclick: () => { curSubject = id; renderSubjects(); renderPapers(); } }, name);
+    return b;
+  }
+  async function renderPapers() {
+    let list = papers;
+    if (curSubject) list = list.filter(p => p.subject_id === curSubject);
+    const grid = document.getElementById('papersGrid');
+    grid.innerHTML = '';
+    if (!list.length) { grid.innerHTML = '<div class="empty">暂无试卷，点击右上角上传</div>'; return; }
+    list.forEach(p => {
+      const pages = p.page_count || (p.images && p.images.length) || 1;
+      const previews = (p.images && p.images.length) ? p.images : [p.image_path];
+      const pageDots = (p, i) => el('span', { class: 'dot' + (i === 0 ? ' on' : ''), style: 'cursor:pointer' }, '');
+      grid.appendChild(el('div', { class: 'card paper-card' }, [
+        el('div', { class: 'pcover' }, [
+          el('img', { src: p.image_path, style: 'border-radius:8px;border:1px solid var(--line)' })
+        ]),
+        el('div', { class: 'pagemap', style: 'justify-content:center;margin-top:8px' }, previews.map((_, i) => pageDots(p, i))),
+        el('div', { class: 'row between', style: 'margin-top:10px;gap:8px' }, [
+          el('span', { class: 'badge blue' }, pages > 1 ? `${pages} 页` : '单页'),
+          el('div', { class: 'row-actions' }, [
+            el('button', { class: 'btn sm danger', onclick: () => delPaper(p.id) }, [ico('trash'), ' 删除'])
+          ])
+        ]),
+        el('div', { class: 'ptitle' }, p.title),
+        el('div', { class: 'row pfoot' }, [el('span', { class: 'badge gray' }, esc(p.subject || ''))])
+      ]));
+    });
+  }
+  let pmFiles = [];
+  function openPaperModal() {
+    const sel = document.getElementById('pmSubject');
+    sel.innerHTML = subjects.length
+      ? subjects.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')
+      : '<option value="">暂无科目，请先在科目管理中添加</option>';
+    document.getElementById('pmTitle').value = '';
+    document.getElementById('pmImage').value = '';
+    pmFiles = [];
+    document.getElementById('pmPreview').innerHTML = '';
+    document.getElementById('paperModal').classList.add('show');
+  }
+  document.getElementById('pmImage').addEventListener('change', e => {
+    pmFiles = Array.from(e.target.files || []);
+    renderPmPreview();
+  });
+  function renderPmPreview() {
+    const box = document.getElementById('pmPreview');
+    box.innerHTML = '';
+    pmFiles.forEach((f, i) => {
+      const item = el('div', {
+        style: 'text-align:center;position:relative;cursor:grab;user-select:none;padding:4px;border:2px solid transparent;border-radius:8px',
+        draggable: 'true',
+        ondragstart: e => { e.dataTransfer.setData('text/plain', String(i)); item.style.opacity = '0.5'; },
+        ondragend: () => { item.style.opacity = ''; },
+        ondragover: e => { e.preventDefault(); },
+        ondrop: e => {
+          e.preventDefault();
+          const from = Number(e.dataTransfer.getData('text/plain'));
+          if (from === i) return;
+          const moved = pmFiles.splice(from, 1)[0];
+          pmFiles.splice(i, 0, moved);
+          renderPmPreview();
+        }
+      }, [
+        el('img', { src: URL.createObjectURL(f), style: 'max-width:110px;border-radius:6px;border:1px solid var(--line)' }),
+        el('div', { style: 'font-size:12px;color:var(--muted)' }, '第 ' + (i + 1) + ' 页'),
+        el('div', { style: 'font-size:11px;color:var(--muted);margin-top:2px' }, '⋮⋮ 拖拽排序')
+      ]);
+      box.appendChild(item);
+    });
+  }
+  async function doUploadPaper() {
+    const fd = new FormData();
+    const subId = document.getElementById('pmSubject').value;
+    if (!subId) { toast('请先添加科目', 'error'); return; }
+    fd.append('subject_id', subId);
+    fd.append('title', document.getElementById('pmTitle').value.trim());
+    if (!pmFiles.length) { toast('请选择试卷图片', 'error'); return; }
+    pmFiles.forEach(f => fd.append('image', f));
+    await api('/papers', { method: 'POST', body: fd });
+    toast('上传成功', 'success');
+    closeMask('paperModal');
+    papers = await api('/papers'); renderPapers();
+  }
+  async function delPaper(id) {
+    if (!confirm('确定删除该试卷？')) return;
+    await api('/papers/' + id, { method: 'DELETE' });
+    papers = papers.filter(p => p.id !== id); renderPapers();
+  }
+
+  // ---------- 科目管理 ----------
+  function openSubjectModal() {
+    document.getElementById('subjNewName').value = '';
+    renderSubjTable();
+    document.getElementById('subjectModal').classList.add('show');
+  }
+  function renderSubjTable() {
+    const tb = document.getElementById('subjTable');
+    tb.innerHTML = '';
+    subjects.forEach(s => {
+      const tr = el('tr', {}, [
+        el('td', {}, el('input', { type: 'text', value: s.name, id: 'subj_' + s.id, style: 'border:1px solid var(--line);border-radius:6px;padding:4px 8px;width:100%;box-sizing:border-box' })),
+        el('td', {}, el('div', { class: 'row-actions' }, [
+          el('button', { class: 'btn sm', onclick: async () => {
+            const newName = document.getElementById('subj_' + s.id).value.trim();
+            if (!newName) { toast('科目名称不能为空', 'error'); return; }
+            await api('/subjects/' + s.id, { method: 'PUT', body: JSON.stringify({ name: newName }) });
+            subjects = await api('/subjects'); renderSubjects(); renderSubjTable(); renderPapers();
+            toast('已更新', 'success');
+          } }, [ico('save'), el('span',{},' 保存')]),
+          el('button', { class: 'btn sm danger', onclick: async () => {
+            if (!confirm('删除该科目？关联的试卷将变为无科目')) return;
+            await api('/subjects/' + s.id, { method: 'DELETE' });
+            subjects = await api('/subjects'); renderSubjects(); renderSubjTable(); renderPapers();
+            toast('已删除', 'success');
+          } }, [ico('trash'), el('span',{},' 删除')])
+        ]))
+      ]);
+      tb.appendChild(tr);
+    });
+    if (!subjects.length) tb.appendChild(el('tr', {}, el('td', { colspan: 2, class: 'empty' }, '暂无科目，请在上方添加')));
+  }
+  async function doAddSubject() {
+    const name = document.getElementById('subjNewName').value.trim();
+    if (!name) { toast('请输入科目名称', 'error'); return; }
+    try {
+      await api('/subjects', { method: 'POST', body: JSON.stringify({ name }) });
+      subjects = await api('/subjects'); renderSubjects(); renderSubjTable();
+      document.getElementById('subjNewName').value = '';
+      toast('已添加', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // ---------- 学生管理 ----------
+  async function renderStudents() {
+    const tb = document.getElementById('studentsTable');
+    const list = await api('/students');
+    students_ = list;
+    tb.innerHTML = list.map(s => {
+      const cn = s.class_names || '';
+      return `<tr><td>${esc(s.username)}</td><td>${esc(s.name)}</td>
+      <td>${cn ? esc(cn) : '<span style="color:var(--muted)">未分班</span>'}</td>
+      <td><div class="row-actions"><button class="btn sm" onclick="openStudentModal('${s.id}','${esc(s.username)}','${esc(s.name)}','${esc(cn)}')">${ic('user')} 编辑</button>
+      <button class="btn sm danger" onclick="delStudent('${s.id}')">${ic('trash')} 删除</button></div></td></tr>`;
+    }).join('');
+    if (!list.length) tb.innerHTML = '<tr><td colspan="4" class="empty">暂无学生</td></tr>';
+  }
+  function openStudentModal(id, username, name, className) {
+    editingStudentId = id || null;
+    document.getElementById('studentModalTitle').textContent = id ? '编辑学生' : '新建学生';
+    document.getElementById('smUsername').value = username || '';
+    document.getElementById('smName').value = name || '';
+    document.getElementById('smClassName').value = className || '';
+    document.getElementById('smPassword').value = '';
+    // 填充班级 datalist
+    const dl = document.getElementById('classList');
+    dl.innerHTML = classes_.map(c => `<option value="${esc(c.name)}">`).join('');
+    document.getElementById('studentModal').classList.add('show');
+  }
+  async function doSaveStudent() {
+    const body = {
+      username: document.getElementById('smUsername').value.trim(),
+      name: document.getElementById('smName').value.trim(),
+      class_name: document.getElementById('smClassName').value.trim(),
+      password: document.getElementById('smPassword').value
+    };
+    if (!body.username || !body.name) { toast('账号与姓名必填', 'error'); return; }
+    if (editingStudentId) {
+      await api('/students/' + editingStudentId, { method: 'PUT', body: JSON.stringify(body) });
+    } else {
+      if (!body.password) { toast('请输入密码', 'error'); return; }
+      await api('/students', { method: 'POST', body: JSON.stringify(body) });
+    }
+    toast('已保存', 'success'); closeMask('studentModal');
+    students_ = await api('/students'); renderStudents();
+    classes_ = await api('/classes');
+  }
+  async function delStudent(id) { if (confirm('确定删除该学生？')) { await api('/students/' + id, { method: 'DELETE' }); students_ = await api('/students'); renderStudents(); } }
+
+  // ---------- 任务管理 ----------
+  function scopeLabel(t) {
+    if (t.scope_type === 'all') return '<span class="badge blue">全部学生</span>';
+    if (t.scope_type === 'class') return '<span class="badge amber">按班级</span>';
+    if (t.scope_type === 'student') return '<span class="badge gray">按学生</span>';
+    return '';
+  }
+  function renderTasks() {
+    const tb = document.getElementById('tasksTable');
+    tb.innerHTML = tasks_.map(t => `
+      <tr>
+        <td><b>${esc(t.title)}</b></td>
+        <td><span class="badge green">${esc(t.kind)}</span></td>
+        <td>${esc(t.paper_title || '')}</td>
+        <td>${scopeLabel(t)}</td>
+        <td>${t.submitted_count || 0} 份 / <span style="color:${t.graded_count ? '#2563eb' : 'var(--muted)'}">${t.graded_count || 0} 已批阅</span></td>
+        <td>${fmt(t.created_at)}</td>
+        <td><div class="row-actions">
+          <button class="btn sm primary" onclick="openTaskSubs('${t.id}','${esc(t.title)}')">${ic('grade')} 批阅</button>
+          <button class="btn sm danger" onclick="delTask('${t.id}')">${ic('trash')} 删除</button>
+        </div></td>
+      </tr>`).join('');
+    if (!tasks_.length) tb.innerHTML = '<tr><td colspan="7" class="empty">暂无任务，点击右上角新建</td></tr>';
+  }
+
+  function openTaskModal() {
+    if (!papers.length) { toast('请先上传试卷', 'error'); return; }
+    document.getElementById('tmTitle').value = '';
+    document.getElementById('tmDeadline').value = '';
+    // 快速选择截止时间
+    const presets = document.getElementById('tmDeadlinePresets');
+    presets.innerHTML = '';
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const fmtDT = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const presets_data = [
+      { label: '今天 23:59', date: (() => { const d = new Date(now); d.setHours(23,59,0); return d; })() },
+      { label: '明天 23:59', date: (() => { const d = new Date(now); d.setDate(d.getDate()+1); d.setHours(23,59,0); return d; })() },
+      { label: '3天后', date: (() => { const d = new Date(now); d.setDate(d.getDate()+3); d.setHours(23,59,0); return d; })() },
+      { label: '一周后', date: (() => { const d = new Date(now); d.setDate(d.getDate()+7); d.setHours(23,59,0); return d; })() },
+    ];
+    presets_data.forEach(p => {
+      presets.appendChild(el('button', { class: 'btn sm', type: 'button', onclick: () => { document.getElementById('tmDeadline').value = fmtDT(p.date); } }, p.label));
+    });
+    const paperSel = document.getElementById('tmPaper');
+    let opts = '';
+    subjects.forEach(s => {
+      const ps = papers.filter(p => p.subject_id === s.id);
+      if (ps.length) opts += `<optgroup label="${esc(s.name)}">${ps.map(p => `<option value="${p.id}">${esc(p.title)}</option>`).join('')}</optgroup>`;
+    });
+    paperSel.innerHTML = opts;
+    setScopeUI('all');
+    togglesScopeRadio();
+    document.getElementById('taskModal').classList.add('show');
+    refreshScopeLists();
+  }
+  function togglesScopeRadio() {
+    document.querySelectorAll('input[name=scope]').forEach(r => r.addEventListener('change', () => {
+      setScopeUI(document.querySelector('input[name=scope]:checked').value);
+      refreshScopeLists();
+    }));
+  }
+  function setScopeUI(v) { document.getElementById('tmScopeBox').innerHTML = ''; }
+  async function refreshScopeLists() {
+    const v = document.querySelector('input[name=scope]:checked').value;
+    const box = document.getElementById('tmScopeBox');
+    box.innerHTML = '';
+    box.dataset.scope = v;
+    if (v === 'class') {
+      const sel = el('select', { style: 'flex:1;min-width:200px' });
+      classes_.forEach(c => sel.appendChild(el('option', { value: c.id }, c.name)));
+      const addBtn = el('button', { class: 'btn sm primary', onclick: () => {
+        const id = Number(sel.value); if (!id) return;
+        const name = sel.options[sel.selectedIndex].text;
+        addScopeItem(box, id, name);
+      } }, [ico('plus'), ' 添加']);
+      const selRow = el('div', { class: 'row', style: 'gap:6px;margin-bottom:8px' }, [sel, addBtn]);
+      box.appendChild(selRow);
+      const listDiv = el('div', { id: 'tmScopeList', style: 'border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px;max-height:200px;overflow:auto' });
+      box.appendChild(listDiv);
+      const hint = el('div', { style: 'color:var(--muted);font-size:13px;margin-top:4px' }, '提示：从下拉框选择班级后点击添加，可多选');
+      box.appendChild(hint);
+    } else if (v === 'student') {
+      const sel = el('select', { style: 'flex:1;min-width:200px' });
+      students_.forEach(s => sel.appendChild(el('option', { value: s.id }, s.name + ' (' + s.username + ')')));
+      const addBtn = el('button', { class: 'btn sm primary', onclick: () => {
+        const id = Number(sel.value); if (!id) return;
+        const name = sel.options[sel.selectedIndex].text;
+        addScopeItem(box, id, name);
+      } }, [ico('plus'), ' 添加']);
+      const selRow = el('div', { class: 'row', style: 'gap:6px;margin-bottom:8px' }, [sel, addBtn]);
+      box.appendChild(selRow);
+      const listDiv = el('div', { id: 'tmScopeList', style: 'border:1px solid var(--line);border-radius:8px;padding:8px;min-height:40px;max-height:200px;overflow:auto' });
+      box.appendChild(listDiv);
+      const hint = el('div', { style: 'color:var(--muted);font-size:13px;margin-top:4px' }, '提示：从下拉框选择学生后点击添加，可多选');
+      box.appendChild(hint);
+    } else {
+      box.innerHTML = '<span style="color:var(--muted)">将推送给全部学生</span>';
+    }
+  }
+  function addScopeItem(box, id, name) {
+    const list = document.getElementById('tmScopeList');
+    if (!list) return;
+    // 防重复
+    if (list.querySelector('[data-scope-id="' + id + '"]')) return;
+    const tag = el('div', { 'data-scope-id': id, style: 'display:inline-flex;align-items:center;gap:6px;background:#f0f5ff;border:1px solid var(--line);border-radius:8px;padding:5px 10px;margin:3px' }, [
+      el('span', {}, esc(name)),
+      el('button', { class: 'btn sm danger', style: 'padding:1px 6px;font-size:12px', onclick: () => tag.remove() }, '×')
+    ]);
+    list.appendChild(tag);
+  }
+  async function doCreateTask() {
+    const title = document.getElementById('tmTitle').value.trim();
+    const body = {
+      title,
+      kind: document.getElementById('tmKind').value,
+      paper_id: Number(document.getElementById('tmPaper').value),
+      deadline: document.getElementById('tmDeadline').value,
+      scope_type: document.querySelector('input[name=scope]:checked').value,
+      scope_ids: []
+    };
+    if (!title) { toast('请输入任务标题', 'error'); return; }
+    if (body.scope_type === 'class') {
+      const selIds = Array.from(document.querySelectorAll('#tmScopeList [data-scope-id]')).map(b => Number(b.dataset.scopeId));
+      if (!selIds.length) { toast('请至少选择一个班级', 'error'); return; }
+      const ids = new Set();
+      for (const cid of selIds) {
+        const m = await api('/classes/' + cid + '/students');
+        m.forEach(s => ids.add(s.id));
+      }
+      body.scope_ids = Array.from(ids);
+      body.scope_type = 'student';
+    } else if (body.scope_type === 'student') {
+      body.scope_ids = Array.from(document.querySelectorAll('#tmScopeList [data-scope-id]')).map(b => Number(b.dataset.scopeId));
+      if (!body.scope_ids.length) { toast('请至少选择一个学生', 'error'); return; }
+    }
+    await api('/tasks', { method: 'POST', body: JSON.stringify(body) });
+    toast('任务已发起', 'success');
+    closeMask('taskModal');
+    tasks_ = await api('/tasks'); renderTasks();
+  }
+  async function delTask(id) { if (confirm('删除该任务及其所有作答？')) { await api('/tasks/' + id, { method: 'DELETE' }); tasks_ = await api('/tasks'); renderTasks(); } }
+
+  // ---------- 批阅 ----------
+  async function openTaskSubs(taskId, title) {
+    allSubsOfTask = await api('/tasks/' + taskId + '/submissions');
+    gradeTaskId = taskId;
+    showSubList(title, allSubsOfTask);
+  }
+  function showSubList(title, subs) {
+    const mask = el('div', { class: 'modal-mask' });
+    const tb = document.createElement('tbody');
+    subs.forEach(s => {
+      const stBadge = s.status === '已批阅' ? el('span', { class: 'badge blue' }, '已批阅') :
+                 s.status === '批阅中' ? el('span', { class: 'badge amber' }, '批阅中') :
+                 s.status === '已提交' ? el('span', { class: 'badge green' }, '已提交') :
+                 el('span', { class: 'badge gray' }, '待作');
+      const hasAnswer = (s.answer_images && s.answer_images.length) || s.answer_image;
+      const btnText = s.status === '已批阅' ? '继续批阅' : s.status === '批阅中' ? '继续批阅' : '批阅';
+      const btn = hasAnswer
+        ? el('button', { class: 'btn sm primary', onclick: () => { mask.remove(); openGrade(s); } }, [ico('grade'), el('span',{},' ' + btnText)])
+        : el('button', { class: 'btn sm', disabled: true }, '未作答');
+      const scoreDisplay = hasAnswer ? (s.score || '—') : '—';
+      tb.appendChild(el('tr', {}, [
+        el('td', {}, s.student_name), el('td', {}, stBadge), el('td', {}, fmt(s.submitted_at)),
+        el('td', {}, scoreDisplay), el('td', {}, btn)
+      ]));
+    });
+    if (!subs.length) tb.appendChild(el('tr', {}, el('td', { colspan: 5, class: 'empty' }, '暂无学生作答')));
+    const modal = el('div', { class: 'modal', style: 'width:760px' }, [
+      el('div', { style: 'display:flex;align-items:center;justify-content:space-between' }, [
+        el('h3', { style: 'margin:0' }, title + ' · 批阅'),
+        el('button', { class: 'btn sm danger', onclick: () => { mask.classList.remove('show'); setTimeout(() => mask.remove(), 200); } }, [ico('logout'), ' 关闭'])
+      ]),
+      el('table', {}, [
+        el('thead', {}, el('tr', {}, ['学生', '状态', '提交时间', '分数', '操作'].map(x => el('th', {}, x)))),
+        tb
+      ])
+    ]);
+    mask.appendChild(modal);
+    document.body.appendChild(mask);
+    mask.classList.add('show');
+  }
+
+  function openGrade(sub) {
+    gradeSub = sub;
+    document.getElementById('gradeView').style.display = 'flex';
+    document.getElementById('gvTitle').textContent = (sub.student_name || '') + ' 的试卷';
+    document.getElementById('gvStatus').textContent = '状态：' + sub.status;
+    document.getElementById('gvScore').value = sub.score || '';
+    document.getElementById('gvNote').value = sub.note || '';
+    document.getElementById('gvWidth').value = 4;
+    if (!gradeBoard) {
+      gradeBoard = new Board.Board(document.getElementById('gradeCanvas'), { penColor: '#dc2626', onDirty: () => {} });
+      document.getElementById('gvWidth').addEventListener('input', e => { gradeBoard.setSizes(Number(e.target.value), gradeBoard.eraserSize); });
+    }
+    gradeBoard.setPenColor('#dc2626');
+    gradeBoard.setReadOnly(false);
+    gTool('hand');
+    // 如果已有批阅图，加载批阅图（包含上次批注）；否则加载学生作答图
+    const gradeImgs = parseImgList(sub.grade_images || sub.grade_image);
+    gPages = gradeImgs.length ? gradeImgs : parseImgList(sub.answer_images || sub.answer_image);
+    if (!gPages.length) gPages = [null];
+    gCur = 0;
+    gBlobs = gPages.map(() => null);
+    loadGradePage();
+  }
+  function loadGradePage() {
+    gradeBoard.clear();
+    gradeBoard.loadBase(gPages[gCur], { center: true });
+    updateGradePage();
+  }
+  function updateGradePage() {
+    const n = gPages.length;
+    const pageEl = document.getElementById('gvPage');
+    pageEl.innerHTML = '';
+    const dots = el('span', { class: 'pagemap' });
+    for (let i = 0; i < n; i++) dots.appendChild(el('span', { class: 'dot' + (i === gCur ? ' on' : ''), onclick: () => gradePage(i - gCur) }, ''));
+    pageEl.appendChild(el('b', {}, `${gCur + 1}/${n}`));
+    pageEl.appendChild(dots);
+  }
+  async function gradePage(delta) {
+    const i = gCur + delta;
+    if (i < 0 || i >= gPages.length || i === gCur) return;
+    const blob = await new Promise(res => gradeBoard.toBlob(res));
+    gBlobs[gCur] = blob;
+    gPages[gCur] = URL.createObjectURL(blob);
+    gCur = i;
+    loadGradePage();
+  }
+  function gTool(t) {
+    document.querySelectorAll('#gToolPen,#gToolEraser,#gToolHand').forEach(b => b.classList.remove('active'));
+    document.getElementById(t === 'pen' ? 'gToolPen' : t === 'eraser' ? 'gToolEraser' : 'gToolHand').classList.add('active');
+    gradeBoard.setTool(t);
+  }
+  async function doSaveGrade(draft) {
+    if (!gradeSub) return;
+    const blobs = gBlobs.slice();
+    const blob = await new Promise(res => gradeBoard.toBlob(res));
+    blobs[gCur] = blob;
+    const fd = new FormData();
+    fd.append('score', document.getElementById('gvScore').value.trim());
+    fd.append('note', document.getElementById('gvNote').value.trim());
+    if (draft) fd.append('draft', '1');
+    blobs.forEach((b, i) => { if (b) fd.append('image', b, 'p' + (i + 1) + '.png'); });
+    const res = await api('/submissions/' + gradeSub.id + '/grade', { method: 'POST', body: fd });
+    if (draft) {
+      toast('批阅已暂存', 'success');
+      gradeSub.status = '批阅中';
+      document.getElementById('gvStatus').textContent = '状态：批阅中';
+    } else {
+      toast('批阅已保存', 'success');
+      gradeSub.status = '已批阅';
+      document.getElementById('gvStatus').textContent = '状态：已批阅';
+    }
+    allSubsOfTask = await api('/tasks/' + gradeTaskId + '/submissions');
+  }
+  async function doDraftGrade() { await doSaveGrade(true); }
+  function closeGrade() {
+    document.getElementById('gradeView').style.display = 'none';
+    if (gradeTaskId) {
+      api('/tasks/' + gradeTaskId + '/submissions').then(s => { allSubsOfTask = s; });
+      tasks_ = tasks_.map(t => t.id === Number(gradeTaskId) ? Object.assign(t, {}) : t);
+    }
+  }
+
+  // ---------- 教师管理 ----------
+  function renderTeachers() {
+    const tb = document.getElementById('teachersTable');
+    tb.innerHTML = teachers_.map(t => `
+      <tr><td>${esc(t.username)}</td><td>${esc(t.name)}</td>
+      <td><div class="row-actions"><button class="btn sm" onclick="openTeacherModal('${t.id}','${esc(t.username)}','${esc(t.name)}')">${ic('user')} 编辑</button>
+      <button class="btn sm danger" onclick="delTeacher('${t.id}')">${ic('trash')} 删除</button></div></td></tr>`).join('');
+    if (!teachers_.length) tb.innerHTML = '<tr><td colspan="3" class="empty">暂无教师</td></tr>';
+  }
+  function openTeacherModal(id, username, name) {
+    editingTeacherId = id || null;
+    document.getElementById('teacherModalTitle').textContent = id ? '编辑教师' : '新建教师';
+    document.getElementById('tcmUsername').value = username || '';
+    document.getElementById('tcmName').value = name || '';
+    document.getElementById('tcmPassword').value = '';
+    document.getElementById('teacherModal').classList.add('show');
+  }
+  async function doSaveTeacher() {
+    const body = {
+      username: document.getElementById('tcmUsername').value.trim(),
+      name: document.getElementById('tcmName').value.trim(),
+      password: document.getElementById('tcmPassword').value
+    };
+    if (!body.username) { toast('账号必填', 'error'); return; }
+    if (!editingTeacherId && !body.password) { toast('请输入密码', 'error'); return; }
+    if (editingTeacherId) {
+      await api('/teachers/' + editingTeacherId, { method: 'PUT', body: JSON.stringify(body) });
+    } else {
+      await api('/teachers', { method: 'POST', body: JSON.stringify(body) });
+    }
+    toast('已保存', 'success'); closeMask('teacherModal');
+    teachers_ = await api('/teachers'); renderTeachers();
+  }
+  async function delTeacher(id) {
+    if (!confirm('确定删除该教师？（如有任务关联将不允许删除）')) return;
+    try {
+      await api('/teachers/' + id, { method: 'DELETE' });
+      teachers_ = teachers_.filter(t => String(t.id) !== String(id));
+      renderTeachers();
+      toast('已删除', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // ---------- 修改密码 ----------
+  function openPwdModal() {
+    document.getElementById('pwdOld').value = '';
+    document.getElementById('pwdNew').value = '';
+    document.getElementById('pwdConfirm').value = '';
+    document.getElementById('pwdModal').classList.add('show');
+  }
+  async function doChangePassword() {
+    const oldP = document.getElementById('pwdOld').value;
+    const newP = document.getElementById('pwdNew').value;
+    const confirmP = document.getElementById('pwdConfirm').value;
+    if (!oldP || !newP) { toast('请填写完整', 'error'); return; }
+    if (newP.length < 6) { toast('新密码至少6位', 'error'); return; }
+    if (newP !== confirmP) { toast('两次输入的新密码不一致', 'error'); return; }
+    try {
+      await api('/change-password', { method: 'POST', body: JSON.stringify({ old_password: oldP, new_password: newP }) });
+      toast('密码已修改', 'success'); closeMask('pwdModal');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // ---------- 批量导入 ----------
+  let importType = '';
+  function openImportModal(type) {
+    importType = type;
+    document.getElementById('importModalTitle').textContent = type === 'teacher' ? '批量导入教师' : '批量导入学生';
+    document.getElementById('importText').value = '';
+    document.getElementById('importFile').value = '';
+    const hint = document.getElementById('importFormatHint');
+    if (type === 'teacher') {
+      hint.innerHTML = '格式：账号,姓名,密码（密码可省略，默认 123456）。已存在的账号会跳过。';
+      document.getElementById('importText').placeholder = 'zhangsan,张三,123456\nlisi,李四';
+    } else {
+      hint.innerHTML = '格式：账号,姓名,密码,班级（密码、班级可省略）。指定班级时自动创建并关联。';
+      document.getElementById('importText').placeholder = 'stu1,学生1,123456,七年级一班\nstu2,学生2,,七年级二班';
+    }
+    document.getElementById('importModal').classList.add('show');
+  }
+  function downloadTemplate() {
+    const isTeacher = importType === 'teacher';
+    const header = isTeacher ? '账号,姓名,密码' : '账号,姓名,密码,班级';
+    const sample = isTeacher
+      ? 'teacher01,张老师,123456\nteacher02,李老师,123456'
+      : 'student01,张三,123456,七年级一班\nstudent02,李四,123456,七年级一班\nstudent03,王五,123456,七年级二班';
+    const csv = '\uFEFF' + header + '\n' + sample;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = isTeacher ? '教师导入模板.csv' : '学生导入模板.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  async function exportCSV(type) {
+    const isTeacher = type === 'teacher';
+    const list = isTeacher ? teachers_ : students_;
+    const header = isTeacher ? '账号,姓名' : '账号,姓名,所在班级';
+    const rows = list.map(item => {
+      if (isTeacher) {
+        return [item.username, item.name].map(csvEscape).join(',');
+      }
+      return [item.username, item.name, item.class_names || ''].map(csvEscape).join(',');
+    });
+    const csv = '\uFEFF' + header + '\n' + rows.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = isTeacher ? '教师列表.csv' : '学生列表.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('已导出 ' + list.length + ' 条', 'success');
+  }
+  function csvEscape(s) {
+    s = String(s == null ? '' : s);
+    if (s.indexOf(',') >= 0 || s.indexOf('"') >= 0 || s.indexOf('\n') >= 0) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+  document.getElementById('importFile').addEventListener('change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    document.getElementById('importText').value = text;
+  });
+  async function doImport() {
+    const text = document.getElementById('importText').value.trim();
+    if (!text) { toast('请输入或上传数据', 'error'); return; }
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    // 跳过 CSV 表头（如果第一行包含"账号"）
+    const filtered = lines.filter(l => !l.toLowerCase().startsWith('账号'));
+    const url = importType === 'teacher' ? '/teachers/import' : '/students/import';
+    try {
+      const res = await api(url, { method: 'POST', body: JSON.stringify({ lines: filtered }) });
+      const ok = res.count || 0;
+      const fail = (res.results || []).filter(r => !r.ok).length;
+      toast(`导入完成：成功 ${ok} 条${fail ? '，失败 ' + fail + ' 条' : ''}`, 'success');
+      closeMask('importModal');
+      if (importType === 'teacher') { teachers_ = await api('/teachers'); renderTeachers(); }
+      else { students_ = await api('/students'); renderStudents(); classes_ = await api('/classes'); }
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  function closeMask(id) { document.getElementById(id).classList.remove('show'); }
+  document.querySelectorAll('.modal-mask').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('show'); }));
+</script>
+</body>
+</html>

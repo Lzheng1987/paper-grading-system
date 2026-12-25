@@ -1,0 +1,25 @@
+# 运行时数据与测试数据（数据库、上传的试卷/作答/批阅图片）
+data/
+uploads/
+
+# 编译产物
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+examserver
+
+# 数据库文件
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

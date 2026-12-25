@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>学生端 · 试卷手写批阅系统</title>
+<link rel="stylesheet" href="/static/common.css">
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><i class="ic" data-ico="logo"></i> 试卷手写批阅系统 <small>学生端</small></div>
+    <div class="spacer"></div>
+    <div class="avatar" id="who"></div>
+    <button class="btn sm" onclick="openPwdModal()"><i class="ic" data-ico="lock"></i> 修改密码</button>
+    <button class="btn sm" onclick="logout()"><i class="ic" data-ico="logout"></i> 退出</button>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-view="pending"><i class="ic" data-ico="paper"></i> 待作试卷</button>
+    <button class="tab" data-view="done"><i class="ic" data-ico="list"></i> 我的作业</button>
+  </div>
+
+  <div class="pagebody">
+    <div class="view" id="view-pending">
+      <h3 style="font-size:18px;margin:0 0 16px">待作试卷 <span id="pendingCount" style="font-size:13px;color:var(--muted)"></span></h3>
+      <div class="grid cols-3" id="pendingGrid"></div>
+    </div>
+
+    <div class="view" id="view-done" style="display:none">
+      <h3 style="font-size:18px;margin-bottom:16px">我的作业 / 成绩</h3>
+      <div class="card">
+        <table>
+          <thead><tr><th>任务</th><th>类型</th><th>状态</th><th>得分</th><th>评语</th><th style="width:120px">操作</th></tr></thead>
+          <tbody id="doneTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 答题工作区 -->
+  <div id="answerView" style="display:none;position:fixed;inset:0;background:#fff;z-index:300;flex-direction:column">
+    <div class="toolbar" style="gap:10px;align-items:center">
+      <button class="btn sm" onclick="closeAnswer(true)"><i class="ic" data-ico="back"></i> 返回</button>
+      <b id="avTitle" style="font-size:15px"></b>
+      <span class="badge" id="avStatus"></span>
+      <button class="btn sm" onclick="openDraft()"><i class="ic" data-ico="draft"></i> 草稿纸</button>
+      <div class="spacer"></div>
+      <button class="btn sm" id="avSaveBtn" onclick="saveCurrent()"><i class="ic" data-ico="save"></i> 保存</button>
+      <button class="btn primary sm" id="avSubmitBtn" onclick="submitCurrent()"><i class="ic" data-ico="check"></i> 提交</button>
+    </div>
+    <div class="toolbar" style="flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="btn sm" onclick="sPage(-1)"><i class="ic" data-ico="prev"></i></button>
+      <span class="page-indicator" id="sPage"></span>
+      <button class="btn sm" onclick="sPage(1)"><i class="ic" data-ico="next"></i></button>
+      <span style="width:1px;height:22px;background:var(--line)"></span>
+      <button class="toolbtn active" id="penTool" onclick="setSTool('pen')"><i class="ic" data-ico="pen"></i> 铅笔</button>
+      <button class="toolbtn" id="eraserTool" onclick="setSTool('eraser')"><i class="ic" data-ico="eraser"></i> 橡皮</button>
+      <button class="toolbtn" id="handTool" onclick="setSTool('hand')"><i class="ic" data-ico="hand"></i> 移动</button>
+      <span class="label" style="margin:0">笔色</span>
+      <button class="toolbtn" title="黑色" onclick="setColor('#000000')"><span class="color-swatch" style="background:#000"></span></button>
+      <button class="toolbtn" title="蓝色" onclick="setColor('#2563eb')"><span class="color-swatch" style="background:#2563eb"></span></button>
+      <button class="toolbtn" title="红色" onclick="setColor('#dc2626')"><span class="color-swatch" style="background:#dc2626"></span></button>
+      <span class="label" style="margin:0">笔宽</span>
+      <input type="range" id="sWidth" min="1" max="14" value="3" style="width:110px">
+      <div class="spacer"></div>
+      <button class="toolbtn" onclick="b.fitNow()"><i class="ic" data-ico="fit"></i> 适应</button>
+      <button class="toolbtn" onclick="b.zoomIn()"><i class="ic" data-ico="zoomIn"></i></button>
+      <button class="toolbtn" onclick="b.zoomOut()"><i class="ic" data-ico="zoomOut"></i></button>
+      <span style="font-size:12px;color:var(--muted)">单指书写 / 双指拖拽缩放</span>
+    </div>
+    <div class="board-wrap" style="flex:1;height:auto;min-height:0">
+      <canvas id="avCanvas" class="board-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- 草稿纸 -->
+  <div id="draftView" style="display:none;position:fixed;inset:0;background:#fff;z-index:310;flex-direction:column">
+    <div class="toolbar" style="gap:10px;align-items:center">
+      <button class="btn sm" onclick="document.getElementById('draftView').style.display='none'"><i class="ic" data-ico="back"></i> 返回</button>
+      <b style="font-size:15px"><i class="ic" data-ico="draft"></i> 草稿纸 <span style="color:var(--muted);font-weight:400;font-size:13px">（自由演算，不提交）</span></b>
+      <div class="spacer"></div>
+      <button class="btn sm" onclick="saveDraft()"><i class="ic" data-ico="save"></i> 保存图片</button>
+      <button class="btn sm danger" onclick="draftBoard.clear()">清空</button>
+    </div>
+    <div class="toolbar" style="flex-wrap:wrap;">
+      <button class="toolbtn active" id="dtPen" onclick="setDTool('pen')"><i class="ic" data-ico="pen"></i> 铅笔</button>
+      <button class="toolbtn" id="dtEraser" onclick="setDTool('eraser')"><i class="ic" data-ico="eraser"></i> 橡皮</button>
+      <button class="toolbtn" id="dtHand" onclick="setDTool('hand')"><i class="ic" data-ico="hand"></i> 移动</button>
+      <span class="label" style="margin:0">笔色</span>
+      <button class="toolbtn" onclick="dColor('#000000')"><span class="color-swatch" style="background:#000"></span></button>
+      <button class="toolbtn" onclick="dColor('#2563eb')"><span class="color-swatch" style="background:#2563eb"></span></button>
+      <button class="toolbtn" onclick="dColor('#dc2626')"><span class="color-swatch" style="background:#dc2626"></span></button>
+      <div class="spacer"></div>
+      <button class="toolbtn" onclick="draftBoard.centerContent()"><i class="ic" data-ico="fit"></i> 居中</button>
+    </div>
+    <div class="board-wrap" style="flex:1;height:auto;min-height:0">
+      <canvas id="dtCanvas" class="board-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- 修改密码弹窗 -->
+  <div class="modal-mask" id="pwdModal">
+    <div class="modal" style="width:400px">
+      <h3>修改密码</h3>
+      <div class="field"><span class="label">原密码</span><input type="password" id="pwdOld"></div>
+      <div class="field"><span class="label">新密码（至少6位）</span><input type="password" id="pwdNew"></div>
+      <div class="field"><span class="label">确认新密码</span><input type="password" id="pwdConfirm"></div>
+      <div class="btns"><button class="btn" onclick="document.getElementById('pwdModal').classList.remove('show')">取消</button><button class="btn primary" onclick="doChangePassword()">确认修改</button></div>
+    </div>
+  </div>
+
+<script src="/static/app.js"></script>
+<script src="/static/board.js"></script>
+<script>
+  const Role = 'student';
+  let me = null, pending = [], done = [];
+  let b = null, curTask = null, sTool = 'pen', sColor = '#000000';
+  let draftBoard = null, dTool = 'pen', dColor_ = '#000000';
+  let sPages = [], sCur = 0, sBlobs = [];
+
+  init();
+  async function init() {
+    hydrateIcons();
+    me = await requireLogin(Role);
+    if (!me) return;
+    document.getElementById('who').textContent = (me.user && me.user.name || '');
+    await loadAll();
+    bindTabs();
+    (window.onresize = () => { if (b) b.resize(); if (draftBoard) draftBoard.resize(); })();
+  }
+
+  function bindTabs() {
+    document.querySelectorAll('#tabs .tab').forEach(t => t.addEventListener('click', () => {
+      document.querySelectorAll('#tabs .tab').forEach(x => x.classList.remove('active'));
+      t.classList.add('active');
+      document.querySelectorAll('.view').forEach(v => v.style.display = 'none');
+      document.getElementById('view-' + t.dataset.view).style.display = '';
+      if (t.dataset.view === 'done') loadDone();
+    }));
+  }
+
+  async function loadAll() {
+    const [p, d] = await Promise.all([api('/student/tasks'), api('/student/submissions')]);
+    pending = p; done = d;
+    renderPending();
+  }
+  async function loadDone() { done = await api('/student/submissions'); renderDone(); }
+
+  function statusBadge(s) {
+    if (s === '已提交') return el('span', { class: 'badge green' }, '已提交');
+    if (s === '已批阅') return el('span', { class: 'badge blue' }, '已批阅');
+    return el('span', { class: 'badge gray' }, '待作');
+  }
+  function renderPending() {
+    document.getElementById('pendingCount').textContent = pending.length ? `（${pending.length} 份）` : '';
+    const grid = document.getElementById('pendingGrid');
+    grid.innerHTML = '';
+    if (!pending.length) { grid.innerHTML = '<div class="empty">暂无待作试卷</div>'; return; }
+    pending.forEach(t => {
+      const pImgs = parseImgList(t.paper_images || t.paper_image);
+      const n = pImgs.length || 1;
+      const dots = el('span', { class: 'pagemap' });
+      for (let i = 0; i < n; i++) dots.appendChild(el('span', { class: 'dot' + (i === 0 ? ' on' : ''), style: 'cursor:pointer' }, ''));
+      grid.appendChild(el('div', { class: 'card paper-card' }, [
+        el('div', { class: 'pcover' }, [
+          el('img', { src: t.paper_image, style: 'border-radius:8px;border:1px solid var(--line)' }),
+        ]),
+        el('div', { class: 'pagemap', style: 'justify-content:center;margin-top:8px' }, dots),
+        el('div', { class: 'row', style: 'margin-top:10px;gap:8px' },
+          [el('span', { class: 'badge green' }, esc(t.kind)), statusBadge(t.status),
+           el('span', { class: 'badge gray' }, n > 1 ? `${n} 页` : '单页')]),
+        el('div', { class: 'ptitle' }, t.title),
+        el('div', { style: 'color:var(--muted);font-size:13px' }, '截止：' + fmt(t.deadline)),
+        el('div', { class: 'pfoot', style: 'margin-top:10px' },
+          [el('button', { class: 'btn primary', style: 'width:100%', onclick: () => openTask(t) }, [t.status === '已提交' ? '' : ico('pen'), t.status === '已提交' ? '查看试卷' : ' 开始作答'])])
+      ]));
+    });
+  }
+  function renderDone() {
+    const tb = document.getElementById('doneTable');
+    tb.innerHTML = '';
+    done.forEach(s => {
+      tb.appendChild(el('tr', {}, [
+        el('td', {}, el('b', {}, esc(s.title))),
+        el('td', {}, el('span', { class: 'badge green' }, esc(s.kind))),
+        el('td', {}, statusBadge(s.status)),
+        el('td', {}, s.score ? s.score : '—'),
+        el('td', {}, esc(s.note || '—')),
+        el('td', {}, el('button', { class: 'btn sm primary', onclick: () => openSubmitted(s) }, '查看'))
+      ]));
+    });
+    if (!done.length) tb.innerHTML = '<tr><td colspan="6" class="empty">还没有已提交的作业</td></tr>';
+  }
+
+  // ---------- 作答 ----------
+  async function openTask(t) {
+    const detail = await api('/student/tasks/' + t.id);
+    curTask = detail;
+    document.getElementById('answerView').style.display = 'flex';
+    document.getElementById('avTitle').textContent = detail.title;
+    const st = document.getElementById('avStatus');
+    st.className = 'badge ' + (detail.status === '已提交' ? 'green' : 'gray');
+    st.textContent = '状态：' + (detail.status || '待作');
+    const readOnly = detail.status === '已提交';
+    const saveBtn = document.getElementById('avSaveBtn');
+    const subBtn = document.getElementById('avSubmitBtn');
+    saveBtn.style.display = readOnly ? 'none' : '';
+    subBtn.style.display = readOnly ? 'none' : '';
+    if (!b) {
+      b = new Board.Board(document.getElementById('avCanvas'), { penColor: '#000000' });
+      document.getElementById('sWidth').addEventListener('input', e => b.setSizes(Number(e.target.value), b.eraserSize));
+    }
+    b.setReadOnly(readOnly);
+    b.setPenColor('#000000'); sColor = '#000000';
+    // 默认选中拖动，需书写时再点铅笔
+    setSTool('hand');
+    // 多页：已保存的作答作为底图（含已写内容），否则用试卷原图分页
+    const saved = parseImgList(detail.answer_images || detail.answer_image);
+    const base = saved.length ? saved : parseImgList(detail.paper_images || detail.paper_image);
+    setupSPages(base);
+    loadSPage();
+  }
+
+  function openSubmitted(s) {
+    curTask = Object.assign({}, s, { status: s.status, submission_id: s.submission_id, answer_image: s.answer_image, paper_image: s.paper_image });
+    document.getElementById('answerView').style.display = 'flex';
+    document.getElementById('avTitle').textContent = s.title + '（成绩：' + (s.score || '—') + '）';
+    const st = document.getElementById('avStatus');
+    st.className = 'badge blue';
+    st.textContent = '状态：' + s.status + (s.note ? ' · 评语：' + s.note : '');
+    document.getElementById('avSaveBtn').style.display = 'none';
+    document.getElementById('avSubmitBtn').style.display = 'none';
+    if (!b) {
+      b = new Board.Board(document.getElementById('avCanvas'), { penColor: '#000000' });
+      document.getElementById('sWidth').addEventListener('input', e => b.setSizes(Number(e.target.value), b.eraserSize));
+    }
+    b.setReadOnly(true);
+    // 已批阅则显示教师批注合成图，否则显示自己的作答
+    const graded = parseImgList(s.grade_images || s.grade_image);
+    setupSPages(graded.length ? graded : parseImgList(s.answer_images || s.answer_image));
+    loadSPage();
+  }
+
+  // ---------- 多页分页 ----------
+  function setupSPages(imgs) {
+    sPages = parseImgList(imgs);
+    if (!sPages.length) sPages = [null];
+    sCur = 0;
+    sBlobs = sPages.map(() => null);
+  }
+  function loadSPage() {
+    b.clear();
+    if (sPages[sCur]) b.loadBase(sPages[sCur], { center: true });
+    updateSPage();
+  }
+  function updateSPage() {
+    const n = sPages.length;
+    const pageEl = document.getElementById('sPage');
+    pageEl.innerHTML = '';
+    const dots = el('span', { class: 'pagemap' });
+    for (let i = 0; i < n; i++) dots.appendChild(el('span', { class: 'dot' + (i === sCur ? ' on' : ''), onclick: () => sPage(i - sCur) }, ''));
+    pageEl.appendChild(el('b', {}, `${sCur + 1}/${n}`));
+    pageEl.appendChild(dots);
+  }
+  async function sPage(delta) {
+    const i = sCur + delta;
+    if (i < 0 || i >= sPages.length || i === sCur) return;
+    // 非只读模式才保存当前页合成图
+    if (!b.readOnly) {
+      const blob = await new Promise(res => b.toBlob(res));
+      sBlobs[sCur] = blob;
+      sPages[sCur] = URL.createObjectURL(blob);
+    }
+    sCur = i;
+    loadSPage();
+  }
+  // 取某一页的合成图片（未改动页则取底图）
+  async function pageBlob(i) {
+    if (sBlobs[i]) return sBlobs[i];
+    const url = sPages[i];
+    if (!url) return null;
+    try { const r = await fetch(url); const bb = await r.blob(); sBlobs[i] = bb; return bb; }
+    catch (e) { return null; }
+  }
+
+  function setSTool(t) {
+    sTool = t;
+    markTool(t, 'penTool','eraserTool','handTool');
+    b.setTool(t);
+  }
+  function setColor(c) { sColor = c; b.setPenColor(c); setSTool('pen'); }
+  function markTool(t, ...ids) {
+    ids.forEach(id => document.getElementById(id).classList.toggle('active', id.toLowerCase().indexOf(t) === 0));
+  }
+
+  async function saveCurrent(quiet) {
+    if (!curTask || curTask.status === '已提交') return;
+    // 先把当前页合成保存，再收集所有页
+    const curBlob = await new Promise(res => b.toBlob(res));
+    sBlobs[sCur] = curBlob;
+    const fd = new FormData();
+    for (let i = 0; i < sPages.length; i++) {
+      const blob = await pageBlob(i);
+      if (blob) fd.append('image', blob, 'p' + (i + 1) + '.png');
+    }
+    try {
+      await api('/student/submissions/' + curTask.submission_id + '/save', { method: 'POST', body: fd });
+      if (!quiet) toast('已保存进度', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  async function submitCurrent() {
+    if (!curTask || curTask.status === '已提交') return;
+    if (!confirm('确定提交？提交后将不能修改。')) return;
+    await saveCurrent(true);
+    await api('/student/submissions/' + curTask.submission_id + '/submit', { method: 'POST' });
+    toast('已提交', 'success');
+    curTask.status = '已提交';
+    document.getElementById('avSaveBtn').style.display = 'none';
+    document.getElementById('avSubmitBtn').style.display = 'none';
+    const st = document.getElementById('avStatus');
+    st.className = 'badge green'; st.textContent = '状态：已提交';
+    b.setReadOnly(true);
+    loadAll();
+  }
+  function closeAnswer(reload) {
+    document.getElementById('answerView').style.display = 'none';
+    if (reload) loadAll();
+  }
+
+  // ---------- 草稿纸 ----------
+  function openDraft() {
+    document.getElementById('draftView').style.display = 'flex';
+    if (!draftBoard) {
+      draftBoard = new Board.Board(document.getElementById('dtCanvas'), { penColor: '#000000' });
+      draftBoard.loadBlank(1240, 1754, false).then(() => draftBoard.centerContent());
+    }
+    draftBoard.setReadOnly(false);
+  }
+  function setDTool(t) {
+    dTool = t;
+    ['dtPen','dtEraser','dtHand'].forEach(id => document.getElementById(id).classList.toggle('active', id === ('dt' + t[0].toUpperCase() + t.slice(1))));
+    draftBoard.setTool(t);
+  }
+  function dColor(c) { dColor_ = c; draftBoard.setPenColor(c); setDTool('pen'); }
+  function saveDraft() {
+    draftBoard.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '草稿纸.png';
+      a.click();
+      toast('草稿已保存到本地', 'success');
+    });
+  }
+
+  // ---------- 修改密码 ----------
+  function openPwdModal() {
+    document.getElementById('pwdOld').value = '';
+    document.getElementById('pwdNew').value = '';
+    document.getElementById('pwdConfirm').value = '';
+    document.getElementById('pwdModal').classList.add('show');
+  }
+  async function doChangePassword() {
+    const oldP = document.getElementById('pwdOld').value;
+    const newP = document.getElementById('pwdNew').value;
+    const confirmP = document.getElementById('pwdConfirm').value;
+    if (!oldP || !newP) { toast('请填写完整', 'error'); return; }
+    if (newP.length < 6) { toast('新密码至少6位', 'error'); return; }
+    if (newP !== confirmP) { toast('两次输入的新密码不一致', 'error'); return; }
+    try {
+      await api('/change-password', { method: 'POST', body: JSON.stringify({ old_password: oldP, new_password: newP }) });
+      toast('密码已修改', 'success'); document.getElementById('pwdModal').classList.remove('show');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  document.getElementById('pwdModal').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('show'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 试卷手写批阅系统</title>
+<link rel="stylesheet" href="/static/common.css">
+<style>
+  body { background: linear-gradient(135deg,#2563eb 0%, #1d4ed8 50%, #0ea5e9 100%); display: flex; align-items: center; justify-content: center; height: 100vh; }
+  .login-card { background: #fff; width: 400px; max-width: 92vw; border-radius: 16px; padding: 32px 34px; box-shadow: 0 24px 60px rgba(0,0,0,.3); }
+  .login-title { text-align: center; font-size: 22px; font-weight: 700; margin-bottom: 4px; color: var(--text); }
+  .login-sub { text-align: center; color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+  .role-switch { display: flex; background: var(--bg); border-radius: 10px; padding: 4px; margin-bottom: 22px; }
+  .role-switch button { flex: 1; border: none; background: none; padding: 10px; border-radius: 8px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .role-switch button.active { background: #fff; color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  .field { position: relative; }
+  .field input { width: 100%; padding-left: 40px; height: 44px; font-size: 15px; }
+  .field .icon { position: absolute; left: 13px; top: 50%; transform: translateY(-60%); color: #94a3b8; font-size: 16px; }
+  .login-btn { width: 100%; margin-top: 10px; padding: 12px; font-size: 16px; font-weight: 600; }
+  .hint { margin-top: 18px; background: #f8fafc; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .hint b { color: var(--primary); }
+</style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="login-title"><i class="ic" data-ico="logo"></i> 试卷手写批阅系统</div>
+    <div class="login-sub">教师 · 学生 双入口</div>
+    <div class="role-switch" id="roleSwitch">
+      <button data-role="teacher" class="active">👩‍🏫 教师登录</button>
+      <button data-role="student">🧑‍🎓 学生登录</button>
+    </div>
+    <div class="field">
+      <span class="icon">👤</span>
+      <input id="username" type="text" placeholder="账号" autocomplete="username">
+    </div>
+    <div class="field">
+      <span class="icon">🔒</span>
+      <input id="password" type="password" placeholder="密码" autocomplete="current-password">
+    </div>
+    <button class="btn primary login-btn" id="loginBtn">登 录</button>
+    <div class="hint">
+      默认账号：<br>
+      教师 — <b>teacher / teacher123</b>　学生 — <b>student1 / student123</b><br>
+      （student1~student5 均可用）
+    </div>
+  </div>
+
+<script src="/static/app.js"></script>
+<script>
+  let role = 'teacher';
+  document.querySelectorAll('#roleSwitch button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#roleSwitch button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      role = b.dataset.role;
+    });
+  });
+
+  async function doLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { toast('请输入账号与密码', 'error'); return; }
+    try {
+      const data = await api('/login', { method: 'POST', body: JSON.stringify({ role, username, password }) });
+      localStorage.setItem('token', data.token);
+      localStorage.setItem('role', data.role);
+      loadSavedName(data);
+      const map = { teacher: '/teacher.html', student: '/student.html' };
+      location.href = map[data.role] || '/teacher.html';
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  function loadSavedName(data){ try{ localStorage.setItem('loginUser', data.name || ''); }catch(e){} }
+
+  document.getElementById('loginBtn').addEventListener('click', doLogin);
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+  const savedToken = localStorage.getItem('token');
+  if (savedToken) {
+    (async () => {
+      try {
+        const me = await api('/me');
+        const map = { teacher: '/teacher.html', student: '/student.html' };
+        location.href = map[me.role] || '/teacher.html';
+      } catch (e) {}
+    })();
+  }
+</script>
+</body>
+</html>
